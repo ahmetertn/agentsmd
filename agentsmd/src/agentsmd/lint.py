@@ -110,13 +110,13 @@ def _has_test_command(span: str) -> bool:
     """Exclude file references, headings and ordinary prose from test detection."""
     if span.startswith(("#", "echo ", "pip install ", "python -m pip install ")) or not span:
         return False
-    if re.fullmatch(r"[\w./-]+\.(?:py|js|ts|md|json|yml|yaml)", span, re.I):
+    if re.fullmatch(r"[\w./-]+\.(?:py|js|ts|md|json|yml|yaml)", span, re.IGNORECASE):
         return False
     return bool(re.search(
         r"(?:^|[\s/=:;&|])(?:(?:py|vi|unit|go|c|sbt)?tests?(?:[._-][\w.-]+)?|"
         r"[.\w-]+[-_]tests?|jest|mocha|ava|tox|nose2|rspec|"
         r"behave|phpunit|prove|bats|gradlew? check|node --test)(?=$|[\s:;&|])",
-        span, re.I,
+        span, re.IGNORECASE,
     ))
 
 
