@@ -16,8 +16,8 @@ pytest                       # Test
 ruff check .                 # Lint
 ```
 
-Run the test command before declaring a task finished. CI also runs `agentsmd check --strict`
-on this very file, so keep it free of TODOs and dead references.
+Run the test command before declaring a task finished. Run `agentsmd check --strict`
+from both the project directory and the repository root.
 
 ## Repository layout
 
@@ -44,4 +44,4 @@ on this very file, so keep it free of TODOs and dead references.
 
 ## Pull requests
 
-CI runs from `.github/workflows/` (ci.yml); it must pass. Describe what changed and how you verified it.
+The main.yml workflow at the repository root must pass. Describe what changed and how you verified it.

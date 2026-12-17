@@ -45,7 +45,7 @@ Exit codes: `0` ok, `1` lint failures, `2` usage error / file missing.
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: ahmetertn/agentsmd@v0.1.0
+- uses: ahmetertn/agentsmd@main
   with:
     strict: "false"
 ```
@@ -80,12 +80,11 @@ A template is correct on day one. A linter is correct on day 300. The commands i
 Ideas welcome: new ecosystems (Java/Gradle, .NET, PHP), new rules, better heuristics. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
-pip install -e ".\\\[dev]"
+pip install -e ".[dev]"
 pytest
 ruff check .
 ```
 
 ## License
 
-MIT. Türkçe özet için: [README.tr.md](README.tr.md).
-
+[MIT](LICENSE). Türkçe özet için: [README.tr.md](README.tr.md).

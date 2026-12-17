@@ -106,6 +106,20 @@ def _headings(lines: list[str]) -> list[tuple[int, str]]:
     return out
 
 
+def _has_test_command(span: str) -> bool:
+    """Exclude file references, headings and ordinary prose from test detection."""
+    if span.startswith(("#", "echo ", "pip install ", "python -m pip install ")) or not span:
+        return False
+    if re.fullmatch(r"[\w./-]+\.(?:py|js|ts|md|json|yml|yaml)", span, re.I):
+        return False
+    return bool(re.search(
+        r"(?:^|[\s/=:;&|])(?:(?:py|vi|unit|go|c|sbt)?tests?(?:[._-][\w.-]+)?|"
+        r"[.\w-]+[-_]tests?|jest|mocha|ava|tox|nose2|rspec|"
+        r"behave|phpunit|prove|bats|gradlew? check|node --test)(?=$|[\s:;&|])",
+        span, re.I,
+    ))
+
+
 def _check_command(text: str, info: ProjectInfo) -> str | None:
     m = re.match(r"(?:npm|pnpm|bun)\s+run\s+(?:-\S+\s+)*([\w:.\-]+)", text)
     if m and info.has_package_json and m.group(1) not in info.package_scripts:
@@ -138,17 +152,19 @@ def _check_path(token: str, root: Path) -> str | None:
     clean = token.removeprefix("./")
     if clean.startswith(".") and "/" not in clean:
         return None  # `.env`, `.py` and friends: not a project path
+    directory = clean.endswith("/")
     clean = clean.rstrip("/")
-    if not clean or clean.startswith(".."):
+    if not clean or ".." in clean.split("/") or clean.startswith("/"):
         return None
     ext = clean.rsplit(".", 1)[-1].lower() if "." in clean.rsplit("/", 1)[-1] else ""
     first = clean.split("/", 1)[0]
     looks_like_path = ("/" in clean and (ext in PATH_EXTS or (root / first).exists())) or (
         "/" not in clean and ext in PATH_EXTS and not clean.startswith(".")
     )
-    if not looks_like_path:
+    if not (directory or looks_like_path):
         return None
-    if (root / clean).exists():
+    path = root / clean
+    if (path.is_dir() if directory else path.exists()):
         return None
     return f"`{token}` does not exist in the repository"
 
@@ -156,9 +172,17 @@ def _check_path(token: str, root: Path) -> str | None:
 def lint_text(text: str, root: Path, filename: str = "AGENTS.md") -> Report:
     root = Path(root).resolve()
     info = detect(root)
-    lines = text.splitlines()
     issues: list[Issue] = []
-    add = lambda rule, sev, msg, line=1: issues.append(Issue(rule, sev, msg, line))
+    lines = text.splitlines()
+    # Redact before constructing diagnostics, including command and path errors.
+    for no, raw in enumerate(lines, 1):
+        if any(pat.search(raw) for pat in SECRET_PATTERNS):
+            lines[no - 1] = "[redacted]"
+            message = "possible secret detected (value hidden); remove and rotate it"
+            issues.append(Issue("A205", ERROR, message, no))
+
+    def add(rule: str, sev: str, msg: str, line: int = 1) -> None:
+        issues.append(Issue(rule, sev, msg, line))
 
     nonempty = [ln for ln in lines if ln.strip()]
     heads = _headings(lines)
@@ -173,7 +197,7 @@ def lint_text(text: str, root: Path, filename: str = "AGENTS.md") -> Report:
         add("A106", WARNING, "no markdown headings found")
 
     block_text = " ".join(t for _, t, _k in spans)
-    if not (re.search(r"\btest", head_text) or "test" in block_text.lower()):
+    if not any(_has_test_command(span) for _, span, _ in spans):
         add("A101", ERROR, "no test command found; agents need to know how to verify their work")
     if not (re.search(r"install|setup|set up|getting started|build|development", head_text)
             or re.search(r"\b(install|sync|build|setup)\b", block_text.lower())):
@@ -203,10 +227,6 @@ def lint_text(text: str, root: Path, filename: str = "AGENTS.md") -> Report:
                 add("A203", INFO, f"vague instruction '{phrase}'; say what concretely to do", no)
         if re.search(r"\bTODO\b\s*:", raw):
             add("A206", WARNING, "unfilled TODO placeholder", no)
-        for pat in SECRET_PATTERNS:
-            if pat.search(raw):
-                add("A205", ERROR, "possible secret detected (value hidden); remove and rotate it", no)
-                break
 
     issues.sort(key=lambda i: (i.line, i.rule))
     return Report(file=filename, issues=issues)

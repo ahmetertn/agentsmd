@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Enable installation, tests and GitHub Action usage from the repository root.
+- Redact sensitive lines before generating diagnostics and correct nested GitHub annotations.
+- Detect missing directory references and distinguish test commands from headings and paths.
+- Prompt for missing test instructions in drafts and handle file errors with exit code 2.
+
 ## 0.1.0
 
 - `agentsmd init`: draft AGENTS.md from detected Python, Node/TypeScript, Go, Rust and Makefile projects.

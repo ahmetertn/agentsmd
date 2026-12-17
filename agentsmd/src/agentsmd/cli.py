@@ -42,6 +42,11 @@ def _resolve(path_arg: str, filename: str) -> tuple[Path, Path] | None:
     return (f, p) if f.is_file() else None
 
 
+def _escape_annotation(value: str, *, prop: bool = False) -> str:
+    value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return value.replace(":", "%3A").replace(",", "%2C") if prop else value
+
+
 def _cmd_check(args: argparse.Namespace) -> int:
     found = _resolve(args.path, args.file)
     if not found:
@@ -57,9 +62,12 @@ def _cmd_check(args: argparse.Namespace) -> int:
             "issues": [i.to_dict() for i in report.issues],
         }, indent=2))
     elif args.format == "github":
+        workspace = Path.cwd().resolve()
+        name = file.relative_to(workspace).as_posix() if file.is_relative_to(workspace) else report.file
+        location = _escape_annotation(name, prop=True)
         for i in report.issues:
             level = {"error": "error", "warning": "warning", "info": "notice"}[i.severity]
-            print(f"::{level} file={report.file},line={i.line},title={i.rule}::{i.message}")
+            print(f"::{level} file={location},line={i.line},title={i.rule}::{_escape_annotation(i.message)}")
     else:
         for i in report.issues:
             print(f"{report.file}:{i.line}  {ICON[i.severity]}  {i.rule}  {i.message}")
@@ -105,7 +113,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except OSError as exc:
+        print(f"agentsmd: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

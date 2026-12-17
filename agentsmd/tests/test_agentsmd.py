@@ -212,3 +212,49 @@ def test_cli_json_and_github_formats(tmp_path, capsys):
 def test_cli_rules_lists_everything(capsys):
     assert main(["rules"]) == 0
     assert "A201" in capsys.readouterr().out
+
+
+def test_secret_in_invalid_command_or_path_is_never_printed(tmp_path, capsys):
+    token = "ghp_" + "a" * 36
+    write(tmp_path, "AGENTS.md", GOOD + f"\n`make deploy {token}`\n`src/{token}.py`\n")
+    for fmt in ("text", "json", "github"):
+        assert main(["check", str(tmp_path), "--format", fmt]) == 1
+        output = capsys.readouterr().out
+        assert token not in output
+        assert output.count("A205") == 2
+
+
+def test_test_heading_and_paths_are_not_commands(tmp_path):
+    text = GOOD.replace("pytest", "pip install pytest") + "\n## Tests\n`tests/` and `test.py`"
+    assert "A101" in rules(lint_text(text, tmp_path))
+    for cmd in ("python -m unittest discover", "npm run test:unit", "go test ./...", "vitest"):
+        assert "A101" not in rules(lint_text(text + f"\n`{cmd}`", tmp_path))
+
+
+def test_missing_directory(tmp_path):
+    text = GOOD + "\nRead `docs/`."
+    assert "A202" in rules(lint_text(text, tmp_path))
+    (tmp_path / "docs").mkdir()
+    assert "A202" not in rules(lint_text(text, tmp_path))
+
+
+def test_draft_with_setup_only_requests_test_instructions(tmp_path):
+    write(tmp_path, "requirements.txt", "")
+    draft = render(detect(tmp_path))
+    assert "TODO: document the test command" in draft
+    assert "A101" in rules(lint_text(draft, tmp_path))
+    assert "A206" not in rules(lint_text(draft.replace("TODO:", "Done"), tmp_path))
+
+
+def test_github_annotation_uses_escaped_relative_path(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    write(tmp_path, "sub,dir/AGENTS.md", GOOD + "\n`make missing %0A`\n")
+    assert main(["check", "sub,dir", "--format", "github"]) == 1
+    output = capsys.readouterr().out
+    assert "file=sub%2Cdir/AGENTS.md," in output
+    assert "%250A" in output
+
+
+def test_output_directory_error_has_usage_exit_code(tmp_path, capsys):
+    assert main(["init", str(tmp_path), "-o", "missing/new.md"]) == 2
+    assert "agentsmd:" in capsys.readouterr().err

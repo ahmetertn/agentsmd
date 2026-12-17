@@ -32,5 +32,4 @@ Yeni ekosistemler (Java/Gradle, .NET, PHP), yeni kurallar ve daha iyi sezgiler i
 
 ## Lisans
 
-MIT
-
+[MIT](LICENSE)

@@ -28,8 +28,8 @@ dev = ["pytest>=7", "ruff>=0.5"]
 agentsmd = "agentsmd.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/YOUR_USERNAME/agentsmd"
-Issues = "https://github.com/YOUR_USERNAME/agentsmd/issues"
+Homepage = "https://github.com/ahmetertn/agentsmd"
+Issues = "https://github.com/ahmetertn/agentsmd/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentsmd"]
