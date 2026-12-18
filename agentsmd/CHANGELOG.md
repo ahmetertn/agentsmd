@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Distinguish test invocations from path arguments and package installs, including chained commands.
+- Check the full pnpm script name for commands such as `pnpm test:unit`.
 - Enable installation, tests and GitHub Action usage from the repository root.
 - Redact sensitive lines before generating diagnostics and correct nested GitHub annotations.
 - Detect missing directory references and distinguish test commands from headings and paths.

@@ -231,6 +231,35 @@ def test_test_heading_and_paths_are_not_commands(tmp_path):
         assert "A101" not in rules(lint_text(text + f"\n`{cmd}`", tmp_path))
 
 
+def test_test_names_in_arguments_are_not_commands(tmp_path):
+    for cmd in (
+        "ruff check tests", "cd tests", "ls tests", "test -f README.md",
+        "npm install --save-dev vitest", "npm run lint -- tests",
+        "uv add --dev pytest", "pytest.ini", "echo 'build && pytest'", "echo 'unfinished",
+    ):
+        assert "A101" in rules(lint_text(GOOD.replace("pytest", cmd), tmp_path)), cmd
+
+
+def test_test_commands_with_wrappers_and_chains(tmp_path):
+    for cmd in (
+        "uv run pytest -q", "poetry run python -m pytest", "python3 -m unittest discover",
+        "npm ci && npm run test:unit", "cd tests && ../.venv/bin/pytest",
+        "CI=true npx vitest run", "pnpm exec jest", "yarn test", "bun test",
+        "make integration-test", "cargo test", "./gradlew check", "node --test",
+        "go test ./...", "pip install pytest && pytest", "npm run --silent test:unit",
+    ):
+        assert "A101" not in rules(lint_text(GOOD.replace("pytest", cmd), tmp_path)), cmd
+
+
+def test_pnpm_checks_the_full_test_script_name(tmp_path):
+    write(tmp_path, "package.json", json.dumps({"scripts": {"test:unit": "vitest"}}))
+    assert "A201" not in rules(lint_text(GOOD.replace("pytest", "pnpm test:unit"), tmp_path))
+    write(tmp_path, "package.json", json.dumps({"scripts": {"test": "vitest"}}))
+    for cmd in ("pnpm test:unit", "pnpm test-e2e"):
+        issues = lint_text(GOOD.replace("pytest", cmd), tmp_path).issues
+        assert any(i.rule == "A201" and cmd.split()[1] in i.message for i in issues)
+
+
 def test_missing_directory(tmp_path):
     text = GOOD + "\nRead `docs/`."
     assert "A202" in rules(lint_text(text, tmp_path))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -106,25 +107,72 @@ def _headings(lines: list[str]) -> list[tuple[int, str]]:
     return out
 
 
+TEST_RUNNER = re.compile(
+    r"pytest|py\.test|vitest|unittest|gotest|ctest|jest|mocha|ava|tox|nose2|rspec|"
+    r"behave|phpunit|prove|bats|[.\w-]+[-_]tests?",
+    re.IGNORECASE,
+)
+TEST_TASK = re.compile(r"tests?(?:[:._-][\w:.-]+)?|[\w.-]+[-_:]tests?", re.IGNORECASE)
+TASK_TOOLS = {
+    "make", "npm", "pnpm", "yarn", "bun", "cargo", "go", "gradle", "gradlew",
+    "sbt", "mvn", "mvnw", "dotnet", "rake", "mix", "deno",
+}
+
+
+def _runs_tests(words: list[str]) -> bool:
+    """Look at the executable or task, not arbitrary arguments such as 'ruff check tests'."""
+    tokens = iter(words)
+    for word in tokens:
+        exe = word.rsplit("/", 1)[-1]
+        if re.match(r"^[A-Za-z_]\w*=", word) or exe in {"npx", "bunx", "env", "sudo"}:
+            continue
+        if TEST_RUNNER.fullmatch(exe) or exe in {"test.sh", "tests.sh"}:
+            return True
+        if exe in {"uv", "poetry", "pipenv", "bundle"}:
+            if next(tokens, "") not in {"run", "exec"}:
+                return False
+            continue
+        if re.fullmatch(r"python[\d.]*|py", exe):
+            return next(tokens, "") == "-m" and bool(TEST_RUNNER.fullmatch(next(tokens, "")))
+        if exe == "node":
+            return next(tokens, "") == "--test"
+        if exe not in TASK_TOOLS:
+            return False
+        args = (arg for arg in tokens if not arg.startswith("-"))
+        task = next(args, "")
+        if exe in {"npm", "pnpm", "yarn", "bun"} and task in {"run", "exec"}:
+            task = next(args, "")
+        if exe in {"gradle", "gradlew"} and task == "check":
+            return True
+        return bool(TEST_TASK.fullmatch(task) or TEST_RUNNER.fullmatch(task))
+    return False
+
+
 def _has_test_command(span: str) -> bool:
-    """Exclude file references, headings and ordinary prose from test detection."""
-    if span.startswith(("#", "echo ", "pip install ", "python -m pip install ")) or not span:
-        return False
-    if re.fullmatch(r"[\w./-]+\.(?:py|js|ts|md|json|yml|yaml)", span, re.IGNORECASE):
-        return False
-    return bool(re.search(
-        r"(?:^|[\s/=:;&|])(?:(?:py|vi|unit|go|c|sbt)?tests?(?:[._-][\w.-]+)?|"
-        r"[.\w-]+[-_]tests?|jest|mocha|ava|tox|nose2|rspec|"
-        r"behave|phpunit|prove|bats|gradlew? check|node --test)(?=$|[\s:;&|])",
-        span, re.IGNORECASE,
-    ))
+    """Check each command in a shell chain without splitting quoted arguments."""
+    lexer = shlex.shlex(span, posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    words: list[str] = []
+    try:
+        for token in lexer:
+            if token in {"&&", "||", ";", "|", "&"}:
+                if _runs_tests(words):
+                    return True
+                words = []
+            else:
+                words.append(token)
+    except ValueError:
+        return False  # Incomplete shell quoting in a Markdown snippet.
+    return _runs_tests(words)
 
 
 def _check_command(text: str, info: ProjectInfo) -> str | None:
     m = re.match(r"(?:npm|pnpm|bun)\s+run\s+(?:-\S+\s+)*([\w:.\-]+)", text)
     if m and info.has_package_json and m.group(1) not in info.package_scripts:
         return f"`{text}`: script '{m.group(1)}' is not defined in package.json"
-    m = re.match(r"(?:npm|pnpm)\s+(test|start|stop|restart)\b", text)
+    m = re.match(r"npm\s+(test|start|stop|restart)(?=\s|$)", text)
+    if not m:
+        m = re.match(r"pnpm\s+((?:test|start|stop|restart)(?:[:.\-][\w:.\-]+)?)(?=\s|$)", text)
     if m and info.has_package_json and m.group(1) not in info.package_scripts:
         return f"`{text}`: script '{m.group(1)}' is not defined in package.json"
     m = re.match(r"yarn\s+(?:run\s+)?([\w:.\-]+)", text)
